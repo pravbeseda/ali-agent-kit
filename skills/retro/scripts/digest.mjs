@@ -14,6 +14,8 @@ const PREFIX = 'ali-';
 const MAX_FLAGGED = 30;
 const MAX_PLAIN = 15;
 const MAX_REPLIES = 3;
+// A run is complete only once the user has answered it, so the cursor stays a day behind the clock.
+const SETTLE_MS = 24 * 60 * 60_000;
 const CUT = { args: 200, tool: 120, error: 300, reply: 400 };
 
 const COMMAND_NAME = /<command-name>\/([^<\s]+)<\/command-name>/;
@@ -44,8 +46,10 @@ function promptText(text) {
 
 /**
  * The runs of ali-* skills in one transcript, in order. A run starts at a `Skill`
- * call or a typed `/ali-…` command and ends at the next prompt the user typed or
- * the next skill call; the user's next prompts are kept as its replies.
+ * call or a typed `/ali-…` command. An interactive skill works on after the user
+ * answers its questions, so the run lasts through the user's next prompts — kept
+ * as its replies — and ends at the last of them, at the next skill call, or at a
+ * slash command the user types.
  */
 export function extractRuns(records, { sessionId, subagent = false }) {
   const runs = [];
@@ -87,8 +91,8 @@ export function extractRuns(records, { sessionId, subagent = false }) {
       for (let i = awaitingReplies.length - 1; i >= 0; i--) {
         if (awaitingReplies[i].replies.length >= MAX_REPLIES) awaitingReplies.splice(i, 1);
       }
-      current = null;
       const command = text.match(COMMAND_NAME)?.[1];
+      if (command || current?.replies.length >= MAX_REPLIES) current = null;
       if (command?.startsWith(PREFIX)) start(record, command, 'slash', text.match(COMMAND_ARGS)?.[1]);
       continue;
     }
@@ -238,6 +242,7 @@ function renderSummary(digest, { out, script }) {
     '# ali-* skill runs since the last retro',
     '',
     `The oldest record in the transcripts is from ${shortTime(digest.windowStart)} UTC. Claude Code deletes a transcript \`cleanupPeriodDays\` (30 by default) after its last change.`,
+    `Runs after ${shortTime(digest.until)} UTC wait for the next retro: their replies may still be coming.`,
     ''
   ];
   if (!digest.skills.length) {
@@ -255,7 +260,7 @@ function renderSummary(digest, { out, script }) {
   if (digest.unused.length) {
     lines.push(`Never ran in the transcripts, though installed: ${digest.unused.map((name) => `\`${name}\``).join(', ')}`, '');
   }
-  lines.push(`Move the cursors once the retro is through: node ${script} --mark ${digest.until} [skill...]`);
+  lines.push(`Move the cursors once the retro is through: node ${script} --mark ${digest.until} <skill...>`);
   return lines.join('\n');
 }
 
@@ -310,7 +315,15 @@ function readState(file) {
   if (!state || typeof state !== 'object' || Array.isArray(state)) {
     exit(1, `${file} must hold an object of skill → ISO time; fix or delete it.`);
   }
-  return state;
+  // Normalized to the transcripts' UTC form, because the cursors are compared as strings.
+  const cursors = {};
+  for (const [skill, time] of Object.entries(state)) {
+    if (typeof time !== 'string' || Number.isNaN(Date.parse(time))) {
+      exit(1, `${file}: the cursor of ${skill} is not a time (${JSON.stringify(time)}); fix or delete it.`);
+    }
+    cursors[skill] = new Date(time).toISOString();
+  }
+  return cursors;
 }
 
 function writeState(file, state) {
@@ -325,16 +338,15 @@ function exit(code, message) {
 }
 
 const USAGE = `Usage:
-  node digest.mjs [--out <dir>]              print the summary, write one detail file per skill
-  node digest.mjs --mark <time> [skill...]   move the cursors (all installed ali-* skills by default)`;
+  node digest.mjs [--out <dir>]             print the summary, write one detail file per skill
+  node digest.mjs --mark <time> <skill...>  move the cursors of the skills the retro went through`;
 
 function main(argv) {
   if (argv[0] === '--mark') {
-    const until = argv[1];
-    if (!until || !/^\d{4}-\d{2}-\d{2}T/.test(until) || Number.isNaN(Date.parse(until))) {
-      exit(2, `--mark needs the ISO time the digest printed, e.g. 2026-12-02T15:00:00.000Z\n\n${USAGE}`);
+    const [, until, ...skills] = argv;
+    if (!until || !/^\d{4}-\d{2}-\d{2}T/.test(until) || Number.isNaN(Date.parse(until)) || !skills.length) {
+      exit(2, `--mark needs the ISO time the digest printed and at least one skill, e.g. --mark 2026-12-02T15:00:00.000Z ali-merge-pr\n\n${USAGE}`);
     }
-    const skills = argv.length > 2 ? argv.slice(2) : installedSkills();
     const file = statePath();
     writeState(file, markState(readState(file), skills, new Date(until).toISOString()));
     console.log(`Cursor at ${until} for ${skills.join(', ')}`);
@@ -347,8 +359,7 @@ function main(argv) {
     else exit(2, USAGE);
   }
 
-  // Taken before reading, so a run that starts during the scan waits for the next retro.
-  const until = new Date().toISOString();
+  const until = new Date(Date.now() - SETTLE_MS).toISOString();
   const { runs, windowStart } = readTranscripts(join(claudeDir(), 'projects'));
   const digest = buildDigest({ runs, installed: installedSkills(), state: readState(statePath()), windowStart, until });
 

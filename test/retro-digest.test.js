@@ -99,6 +99,46 @@ test('a model-invoked run ends where the next skill starts, and only ali-* skill
   assert.equal(runs[0].toolCalls, 1, 'the Skill call that starts a run is not one of its tool calls');
 });
 
+test('an interactive skill keeps its run through the user\'s answers, up to the third prompt', () => {
+  const records = [
+    slash(0, 'ali-one-by-one'),
+    assistant(1, 'm1', text('Q1: which option?'), usage(1_000, 50)),
+    human(2, '1'),
+    assistant(3, 'm2', toolUse('t1', 'Edit', { file_path: '/work/app/plan.md' }), usage(2_000, 40)),
+    result(3, 't1', 'String to replace not found', true),
+    user(4, [text('[Request interrupted by user]')]),
+    human(5, 'go on'),
+    assistant(6, 'm3', toolUse('t2', 'Bash', { command: 'npm test' }), usage(3_000, 30)),
+    human(7, 'done?'),
+    assistant(8, 'm4', toolUse('t3', 'Bash', { command: 'git push' }), usage(4_000, 20)),
+    result(8, 't3', 'rejected', true)
+  ];
+
+  const [run] = extractRuns(records, { sessionId: 's1' });
+
+  assert.equal(run.toolCalls, 2);
+  assert.equal(run.outputTokens, 120);
+  assert.deepEqual(run.errors.map((error) => error.tool), ['Edit: /work/app/plan.md']);
+  assert.equal(run.interrupted, true);
+  assert.equal(run.end, at(6));
+  assert.deepEqual(run.replies, ['1', 'go on', 'done?']);
+});
+
+test('a slash command the user types ends the run it interrupts', () => {
+  const records = [
+    slash(0, 'ali-triage'),
+    slash(1, 'code-review'),
+    assistant(2, 'm1', toolUse('t1', 'Bash', { command: 'git diff' }), usage(1_000, 5)),
+    result(2, 't1', 'fatal', true)
+  ];
+
+  const runs = extractRuns(records, { sessionId: 's1' });
+
+  assert.equal(runs.length, 1);
+  assert.deepEqual(runs[0].errors, []);
+  assert.deepEqual(runs[0].replies, ['/code-review']);
+});
+
 test('an interrupt marks the run, and prompts nobody typed are not reactions', () => {
   const records = [
     slash(0, 'ali-triage'),
@@ -239,22 +279,52 @@ test('the script prints the summary, writes one detail file per skill, and marks
   assert.match(second.stdout, /No new runs since the last retro/);
 });
 
-test('the script refuses a cursor that is not a time', () => {
+test('runs younger than a day wait for the next retro, since their replies may still come', () => {
+  const home = claudeHome();
+  const hourAgo = new Date(Date.now() - 60 * 60_000).toISOString();
+  writeFileSync(
+    join(home, 'projects', '-work-app', 'fresh.jsonl'),
+    JSON.stringify({ ...slash(0, 'ali-triage'), timestamp: hourAgo }) + '\n'
+  );
+  const env = { ...process.env, CLAUDE_CONFIG_DIR: home, ALI_RETRO_STATE: join(home, 'retro.json') };
+
+  const digest = spawnSync(process.execPath, [SCRIPT, '--out', join(home, 'digest')], { env, encoding: 'utf8' });
+
+  assert.equal(digest.status, 0, digest.stderr);
+  assert.doesNotMatch(digest.stdout, /\| `ali-triage` \|/);
+  const until = Date.parse(digest.stdout.match(/--mark (\S+)/)[1]);
+  assert.ok(Date.now() - until >= 24 * 60 * 60_000, 'the cursor stops a day back');
+});
+
+test('the script marks only a time it can read, and only the skills it is given', () => {
   const home = claudeHome();
   const env = { ...process.env, CLAUDE_CONFIG_DIR: home, ALI_RETRO_STATE: join(home, 'retro.json') };
-  const mark = spawnSync(process.execPath, [SCRIPT, '--mark', 'yesterday'], { env, encoding: 'utf8' });
-  assert.equal(mark.status, 2);
-  assert.match(mark.stderr, /--mark needs the ISO time/);
+  for (const args of [['yesterday', 'ali-merge-pr'], ['2026-12-01T00:00:00.000Z']]) {
+    const mark = spawnSync(process.execPath, [SCRIPT, '--mark', ...args], { env, encoding: 'utf8' });
+    assert.equal(mark.status, 2);
+    assert.match(mark.stderr, /--mark needs the ISO time the digest printed and at least one skill/);
+  }
 });
 
 test('a state file the script cannot read stops it and stays as it was', () => {
   const home = claudeHome();
   const env = { ...process.env, CLAUDE_CONFIG_DIR: home, ALI_RETRO_STATE: join(home, 'retro.json') };
-  for (const content of ['{"ali-merge-pr": "2026-11-20T10:00', '[]']) {
+  for (const content of ['{"ali-merge-pr": "2026-11-20T10:00', '[]', '{"ali-merge-pr": "zzzz"}']) {
     writeFileSync(env.ALI_RETRO_STATE, content);
-    const mark = spawnSync(process.execPath, [SCRIPT, '--mark', '2026-12-01T00:00:00.000Z'], { env, encoding: 'utf8' });
-    assert.equal(mark.status, 1);
-    assert.match(mark.stderr, /fix or delete it/);
-    assert.equal(readFileSync(env.ALI_RETRO_STATE, 'utf8'), content);
+    for (const args of [['--out', join(home, 'digest')], ['--mark', '2026-12-01T00:00:00.000Z', 'ali-merge-pr']]) {
+      const run = spawnSync(process.execPath, [SCRIPT, ...args], { env, encoding: 'utf8' });
+      assert.equal(run.status, 1, `${args[0]} on ${content}`);
+      assert.match(run.stderr, /fix or delete it/);
+      assert.equal(readFileSync(env.ALI_RETRO_STATE, 'utf8'), content);
+    }
   }
+});
+
+test('a cursor written by hand in another ISO form still cuts at the right time', () => {
+  const home = claudeHome();
+  const env = { ...process.env, CLAUDE_CONFIG_DIR: home, ALI_RETRO_STATE: join(home, 'retro.json') };
+  writeFileSync(env.ALI_RETRO_STATE, JSON.stringify({ 'ali-merge-pr': '2026-11-20T12:01:00+02:00' }));
+  const digest = spawnSync(process.execPath, [SCRIPT, '--out', join(home, 'digest')], { env, encoding: 'utf8' });
+  assert.equal(digest.status, 0, digest.stderr);
+  assert.match(digest.stdout, /\| `ali-merge-pr` \| 2026-11-20 10:01 \| 1 \(1 in subagents\) \|/);
 });

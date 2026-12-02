@@ -26,6 +26,9 @@ issues here. Epic #85.
 - Reading → the bundled `scripts/digest.mjs` builds a digest; the model reads only the digest.
 - Cursor → local `~/.ali-agent-kit/retro.json`, per skill, the time up to which runs were discussed.
   Logs are per machine, so the cursor is too. It moves only after the discussion.
+- Run → from the skill's call to the user's third prompt after it, the next skill call or a typed
+  slash command: an interactive skill works on after the user answers. Runs younger than a day wait
+  for the next retro, since their replies may still be coming.
 - Corrections in any language → the model judges the user's next prompts; no keyword lists.
 - Output → findings go to the user one at a time; each confirmed one becomes an issue here with the
   evidence, `file:line` and a proposed edit.

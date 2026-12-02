@@ -17,7 +17,7 @@ Answer one question per skill: **since the last retro, did its instructions cost
 node <skill>/scripts/digest.mjs
 ```
 
-It prints a summary — per skill with new runs: runs, runs with tool errors, interrupts, last run, median output tokens — and the installed `ali-*` skills that never ran. It writes one detail file per skill with the runs worth reading: the error texts, the interrupts and the user's next prompts. Its last line is the `--mark` command with the time the digest covers; keep it for step 5.
+It prints a summary — per skill with new runs: runs, runs with tool errors, interrupts, last run, median output tokens — and the installed `ali-*` skills that never ran. It writes one detail file per skill with the runs worth reading: the error texts, the interrupts and the user's next prompts. Its last line is the `--mark` command with the time the digest covers — a day back, since a younger run may still get its replies; keep it for step 5.
 
 No new runs → show the never-ran line, say so, and stop.
 
