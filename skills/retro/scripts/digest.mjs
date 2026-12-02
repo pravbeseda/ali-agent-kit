@@ -15,6 +15,7 @@ const MAX_FLAGGED = 30;
 const MAX_PLAIN = 15;
 const MAX_REPLIES = 3;
 // A run is complete only once the user has answered it, so the cursor stays a day behind the clock.
+// shortcut: a run the user answers more than a day later loses that tail; track open runs when a retro misses one.
 const SETTLE_MS = 24 * 60 * 60_000;
 const CUT = { args: 200, tool: 120, error: 300, reply: 400 };
 
