@@ -126,8 +126,10 @@ query($owner: String!, $repo: String!, $number: Int!, $cursor: String) {
       }
     }
   }
-}' -F owner={owner} -F repo={repo} -F number={number}
+}' -F owner='{owner}' -F repo='{repo}' -F number={number}
 ```
+
+Keep `-F owner='{owner}' -F repo='{repo}'` exactly as written: `gh` fills both from the current directory's repository. Typed by hand they tend to take the checkout's folder name, which is not always the repository's. Only `-F` fills them; `-f` passes the braces through.
 
 While `pageInfo.hasNextPage`, repeat with `-F cursor={endCursor}`.
 
@@ -168,8 +170,8 @@ Nothing above stopped the run, so the PR is ready. Invoking this skill is the au
 Take the method from the repository, not from a preference of your own:
 
 ```sh
-gh api graphql -f query='query {
-  repository(owner: "{owner}", name: "{repo}") {
+gh api graphql -F owner='{owner}' -F repo='{repo}' -f query='query($owner: String!, $repo: String!) {
+  repository(owner: $owner, name: $repo) {
     viewerDefaultMergeMethod
     squashMergeAllowed
     mergeCommitAllowed

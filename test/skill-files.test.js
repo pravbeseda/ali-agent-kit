@@ -51,3 +51,15 @@ test('skills run bundled scripts through the skill directory, not the working di
   }
   assert.deepEqual(found, [], 'write `node <skill>/scripts/…` — the scripts run from the user\'s directory');
 });
+
+test('GraphQL queries take the repository from gh, not from a name typed into the query', () => {
+  const found = [];
+  for (const name of skillDirs) {
+    for (const file of markdownFiles(join(skillsSourceDir, name))) {
+      for (const [query] of readFileSync(file, 'utf8').matchAll(/repository\(owner: "[^"]*"/g)) {
+        found.push(`${relative(skillsSourceDir, file).split(sep).join('/')}: ${query}`);
+      }
+    }
+  }
+  assert.deepEqual(found, [], "write `repository(owner: $owner, name: $repo)` with `-F owner='{owner}' -F repo='{repo}'`");
+});
