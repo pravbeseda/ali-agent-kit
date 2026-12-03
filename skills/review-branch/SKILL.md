@@ -36,7 +36,7 @@ Resolve the base branch first — never assume `main`, and never diff against a 
 
 State in one line which base was chosen and why — a review against the wrong base is worse than no review. Beyond the fetch below, change nothing that outlives the pass: no `git remote set-head`, no config writes, no local branches, no working-tree changes. There is deliberately no general `git fetch origin` either: nothing downstream reads what it would refresh, and in a narrow clone it still could not create the ref the diff needs.
 
-**Fetch the base branch by name, always, and diff from `FETCH_HEAD`:**
+**Fetch the base branch by name, always, and diff from `FETCH_HEAD`.** Whoever can push to `origin` picks that name, and git accepts shell syntax in it, so it goes in single-quoted; a base that starts with `-` (an option even in quotes) or holds any of `'` `"` `$` `` ` `` `;` `|` `&` `<` `>` `(` `)` `{` `}` `!` (`'` ends the quotes, and the rest act wherever the quotes are left off) ends the pass instead, naming why.
 
 ```sh
 export GIT_TERMINAL_PROMPT=0 GIT_SSH_COMMAND="${GIT_SSH_COMMAND:-ssh} -oBatchMode=yes"
