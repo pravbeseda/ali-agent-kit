@@ -27,7 +27,7 @@ Compare the current Git branch with its base branch and generate a complete PR d
 
    State in one line which base was chosen and why, then fetch it:
    ```bash
-   git fetch origin {base}
+   git fetch origin '{base}'
    ```
    A failed fetch ends the run: a description written against a stale base describes work that is not in the diff.
 

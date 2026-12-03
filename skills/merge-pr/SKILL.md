@@ -232,14 +232,14 @@ Only after the PR actually reached `MERGED`. Where the session stands, as step 1
 ### From the main checkout
 
 ```sh
-git checkout {baseRefName}
+git checkout '{baseRefName}'
 git pull --ff-only --prune
 git rev-parse --short HEAD
 ```
 
 `--ff-only` is not optional: if the local base branch has diverged from the remote, the pull stops instead of writing a merge commit onto it. Report that and stop — reconciling it is a separate decision, and the merge itself is already done either way. `--prune` drops the remote-tracking ref of the head branch when the repository deleted it on merge. The last command is the SHA the close block reports.
 
-The head branch stays on disk. Report it by name so the user can delete it in one command if they want to. A worktree of the PR, when it has one, stays too — name it with `git worktree remove '{path}'`.
+The head branch stays on disk. Report it by name with the one command that deletes it, single-quoted — `git branch -d '{head}'`: a fork's author picks the name, and git accepts shell syntax in it, so a pasted `git branch -d fix;touch${IFS}pwned` deletes nothing and creates a file. A name that starts with `-` (an option even in quotes) or holds any of `'` `"` `$` `` ` `` `;` `|` `&` `<` `>` `(` `)` `{` `}` `!` (`'` ends the quotes, and the rest act wherever the quotes are left off) gets no command: the close block's line then reads `Local branch {head} kept; its name holds shell syntax, so no command is given.` A worktree of the PR, when it has one, stays too — name it with `git worktree remove '{path}'`.
 
 **A `git checkout` that fails leaves the pass merged but not switched.** Say exactly that — the merge is not in doubt, only the local checkout is. Never `--force` the switch, and never stash or discard anything to get past it: step 1's gate is what makes this case rare, and forcing it would spend the user's uncommitted work to tidy up a branch name.
 
@@ -264,7 +264,7 @@ Threads: all resolved
 {Branch: updated from {base}{, {n} times} — only when this pass updated it}
 
 ## ✅ MERGED ({method})
-Now on {base} at {sha}. Local branch {head} kept — `git branch -d {head}` to drop it.
+Now on {base} at {sha}. Local branch {head} kept — `git branch -d '{head}'` to drop it.
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 ```
 
@@ -285,7 +285,7 @@ verdict is:
 ```
 ## ✅ ALREADY MERGED
 Merged before this pass started{, by {author}, on {mergedAt}}.
-Now on {base} at {sha}. Local branch {head} kept — `git branch -d {head}` to drop it.
+Now on {base} at {sha}. Local branch {head} kept — `git branch -d '{head}'` to drop it.
 ```
 
 And when the merge went to a queue rather than to the base branch:
