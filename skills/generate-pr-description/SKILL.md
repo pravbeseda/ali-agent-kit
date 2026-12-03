@@ -25,9 +25,9 @@ Compare the current Git branch with its base branch and generate a complete PR d
       The full `refs/heads/` patterns are deliberate — `ls-remote` matches a bare pattern against the tail of the ref, so a bare `develop` would also match `feat/develop`. If the probe comes back with any branch other than the one the default resolves to, list **every** branch it found alongside that default and ask the user to pick one of them: the probe can return several, and picking for them is what makes two runs describe the same branch against different bases. If it comes back empty, or names only the default itself, take the default silently.
    3. If nothing resolves — no remote, no network — ask the user for the base branch. Do not guess.
 
-   State in one line which base was chosen and why, then fetch it:
+   State in one line which base was chosen and why, then fetch it. Whoever can push to `origin` picks that name, and git accepts shell syntax in it, so it goes in single-quoted; a base that starts with `-` (an option even in quotes) or holds any of `'` `"` `$` `` ` `` `;` `|` `&` `<` `>` `(` `)` `{` `}` `!` (`'` ends the quotes, and the rest act wherever the quotes are left off) ends the run instead, naming why.
    ```bash
-   git fetch origin {base}
+   git fetch origin '{base}'
    ```
    A failed fetch ends the run: a description written against a stale base describes work that is not in the diff.
 

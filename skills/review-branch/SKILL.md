@@ -36,11 +36,11 @@ Resolve the base branch first — never assume `main`, and never diff against a 
 
 State in one line which base was chosen and why — a review against the wrong base is worse than no review. Beyond the fetch below, change nothing that outlives the pass: no `git remote set-head`, no config writes, no local branches, no working-tree changes. There is deliberately no general `git fetch origin` either: nothing downstream reads what it would refresh, and in a narrow clone it still could not create the ref the diff needs.
 
-**Fetch the base branch by name, always, and diff from `FETCH_HEAD`:**
+**Fetch the base branch by name, always, and diff from `FETCH_HEAD`.** Whoever can push to `origin` picks that name, and git accepts shell syntax in it, so it goes in single-quoted; a base that starts with `-` (an option even in quotes) or holds any of `'` `"` `$` `` ` `` `;` `|` `&` `<` `>` `(` `)` `{` `}` `!` (`'` ends the quotes, and the rest act wherever the quotes are left off) ends the pass instead, naming why.
 
 ```sh
 export GIT_TERMINAL_PROMPT=0 GIT_SSH_COMMAND="${GIT_SSH_COMMAND:-ssh} -oBatchMode=yes"
-git fetch origin {base} --quiet
+git fetch origin '{base}' --quiet
 ```
 
 Never check whether `origin/{base}` exists first and skip the fetch on that. A narrow clone either lacks the ref or holds a leftover that no fetch ever updates, so the check passes on exactly the stale ref and diffs against a month-old base — the silent wrong-base failure this whole step exists to prevent. Fetching by name is also the least invasive form: `FETCH_HEAD` moves and nothing else does, so a narrow clone stays narrow.
