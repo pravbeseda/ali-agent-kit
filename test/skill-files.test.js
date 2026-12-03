@@ -65,7 +65,7 @@ test('GraphQL queries take the repository from gh, not from a name typed into th
 });
 
 // Others choose some branch names (a fork's head, a contributor's branch left by
-// `gh pr checkout`), and git accepts shell syntax in them: `fix;touch${IFS}pwned`.
+// `gh pr checkout`), and git accepts shell syntax in them: `fix;id`.
 const BRANCH_PLACEHOLDER = /\{(?:branch|head|old|base|baseRefName|headRefName)\}/;
 
 test('git commands single-quote branch names', () => {
