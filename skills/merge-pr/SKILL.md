@@ -229,6 +229,8 @@ gh pr view {number} --json state,mergedAt,mergeStateStatus
 
 Only after the PR actually reached `MERGED`. Where the session stands, as step 1 settled it, decides how.
 
+**Branch names go into the commands below single-quoted.** git accepts shell syntax in a name, and others pick both names here: a fork's author the head, whoever can push to the repository the base. A name that starts with `-` (an option even in quotes) or holds any of `'` `"` `$` `` ` `` `;` `|` `&` `<` `>` `(` `)` `{` `}` `!` (`'` ends the quotes, and the rest act wherever the quotes are left off) goes into no command at all. A base like that switches, pulls and fetches nothing: the merge stands, and the close block's `Now on` line says the checkout stayed where it was, and why. A head like that is reported kept without the command that deletes it.
+
 ### From the main checkout
 
 ```sh
@@ -239,7 +241,7 @@ git rev-parse --short HEAD
 
 `--ff-only` is not optional: if the local base branch has diverged from the remote, the pull stops instead of writing a merge commit onto it. Report that and stop — reconciling it is a separate decision, and the merge itself is already done either way. `--prune` drops the remote-tracking ref of the head branch when the repository deleted it on merge. The last command is the SHA the close block reports.
 
-The head branch stays on disk. Report it by name with the one command that deletes it, single-quoted — `git branch -d '{head}'`: a fork's author picks the name, and git accepts shell syntax in it, so a pasted `git branch -d fix;id` deletes nothing and runs `id`. A name that starts with `-` (an option even in quotes) or holds any of `'` `"` `$` `` ` `` `;` `|` `&` `<` `>` `(` `)` `{` `}` `!` (`'` ends the quotes, and the rest act wherever the quotes are left off) gets no command: the close block's line then reads `Local branch {head} kept; its name holds shell syntax, so no command is given.` A worktree of the PR, when it has one, stays too — name it with `git worktree remove '{path}'`.
+The head branch stays on disk. Report it by name with the one command that deletes it, `git branch -d '{head}'` — unquoted, a pasted `git branch -d fix;id` deletes nothing and runs `id`. For a name the rule above refuses, the close block's line reads `Local branch {head} kept; its name holds shell syntax, so no command is given.` A worktree of the PR, when it has one, stays too — name it with `git worktree remove '{path}'`.
 
 **A `git checkout` that fails leaves the pass merged but not switched.** Say exactly that — the merge is not in doubt, only the local checkout is. Never `--force` the switch, and never stash or discard anything to get past it: step 1's gate is what makes this case rare, and forcing it would spend the user's uncommitted work to tidy up a branch name.
 
