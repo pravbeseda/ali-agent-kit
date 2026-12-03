@@ -24,9 +24,9 @@ The login is the one this pass posts under, which step 3 needs to tell the repli
 Load the review threads with their thread IDs — the ID is required to resolve a thread in step 4:
 
 ```sh
-gh api graphql -f query='
-query {
-  repository(owner: "{owner}", name: "{repo}") {
+gh api graphql -F owner='{owner}' -F repo='{repo}' -f query='
+query($owner: String!, $repo: String!) {
+  repository(owner: $owner, name: $repo) {
     pullRequest(number: {number}) {
       reviewThreads(first: 100) {
         pageInfo { hasNextPage endCursor }
@@ -52,6 +52,8 @@ query {
   }
 }'
 ```
+
+Keep `-F owner='{owner}' -F repo='{repo}'` exactly as written: `gh` fills both from the current directory's repository. Typed by hand they tend to take the checkout's folder name, which is not always the repository's. Only `-F` fills them; `-f` passes the braces through.
 
 Two details that decide whether "every unresolved comment" is true:
 

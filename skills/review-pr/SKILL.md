@@ -81,9 +81,9 @@ Do not read ahead/behind off `git status` either: the tracking half of the branc
 Then read the review history, **resolved threads included**:
 
 ```sh
-gh api graphql -f query='
-query {
-  repository(owner: "{owner}", name: "{repo}") {
+gh api graphql -F owner='{owner}' -F repo='{repo}' -f query='
+query($owner: String!, $repo: String!) {
+  repository(owner: $owner, name: $repo) {
     pullRequest(number: {number}) {
       reviewThreads(first: 100) {
         pageInfo { hasNextPage endCursor }
@@ -100,6 +100,8 @@ query {
   }
 }'
 ```
+
+Keep `-F owner='{owner}' -F repo='{repo}'` exactly as written: `gh` fills both from the current directory's repository. Typed by hand they tend to take the checkout's folder name, which is not always the repository's. Only `-F` fills them; `-f` passes the braces through.
 
 **Page through.** While `pageInfo.hasNextPage`, repeat the query with `reviewThreads(first: 100, after: "{endCursor}")` — a truncated list looks exactly like a complete one. All three uses below need the full list: the pages come back oldest first, so on a long PR the newest 🤖 thread — the one whose `originalCommit.oid` is `{reviewed_sha}` — is precisely what the first page drops.
 
