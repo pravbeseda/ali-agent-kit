@@ -5,6 +5,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
 import { platform, tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { packageRoot } from '../src/config.js';
 import { decide, parseProcesses, readAvdState, reaperSilent, runningEmulators, tryLock, unlock } from '../skills/android-emulator/scripts/lib.mjs';
 
@@ -145,7 +146,13 @@ test('a process started under the lock does not keep it', macOnly, async () => {
   const fd = tryLock(path);
   const child = spawn('sleep', ['30'], { stdio: 'ignore' });
   unlock(fd);
-  const again = tryLock(path);
+  // Under load the child still shares the descriptor for a few ms, until its exec closes it.
+  const deadline = Date.now() + 5_000;
+  let again = tryLock(path);
+  while (again === null && Date.now() < deadline) {
+    await sleep(5);
+    again = tryLock(path);
+  }
   child.kill();
   assert.notEqual(again, null);
   unlock(again);
