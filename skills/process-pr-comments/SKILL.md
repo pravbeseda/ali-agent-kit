@@ -1,13 +1,13 @@
 ---
 name: process-pr-comments
-description: Work through the existing unresolved review comments on a pull request one by one, answering each thread and resolving the settled ones. Use when the user asks to handle review feedback already posted on a PR, or runs /ali-process-pr-comments.
+description: Work through the existing unresolved review comments on a pull request one by one — inline threads and general comments alike — answering each one and resolving the settled threads. Use when the user asks to handle review feedback already posted on a PR, or runs /ali-process-pr-comments.
 ---
 
 # Process PR comments
 
-Assess the unresolved review comments on a pull request critically, and take the user through a decision on each one.
+Assess the unresolved review comments on a pull request critically — the inline threads and the general comments — and take the user through a decision on each one.
 
-> **Not `ali-review-pr`:** that skill writes NEW findings onto the PR diff. This one triages the threads that already exist and settles them.
+> **Not `ali-review-pr`:** that skill writes NEW findings onto the PR diff. This one triages the feedback that already exists and settles it.
 
 ## Step 1. Fetch the comments
 
@@ -84,22 +84,57 @@ Two details that decide whether "every unresolved comment" is true:
 
 Work through the threads where `isResolved == false`, storing each thread `id`. **Keep the resolved ones as the decision ledger** rather than discarding them: they are what this PR has already settled, and step 3 answers a comment that repeats a settled point from that record instead of arguing it out again.
 
+### General comments
+
+Feedback also arrives outside the diff — as a comment in the PR's conversation, or as the body of a review — and `reviewThreads` holds neither:
+
+```sh
+gh api graphql -F owner='{owner}' -F repo='{repo}' -f query='
+query($owner: String!, $repo: String!) {
+  repository(owner: $owner, name: $repo) {
+    pullRequest(number: {number}) {
+      comments(first: 100) {
+        pageInfo { hasNextPage endCursor }
+        nodes { url body isMinimized createdAt author { login __typename } }
+      }
+      reviews(first: 100) {
+        pageInfo { hasNextPage endCursor }
+        nodes { url body isMinimized createdAt author { login __typename } }
+      }
+    }
+  }
+}'
+```
+
+Page each of the two by its own `endCursor`.
+
+**Split every general comment into points before showing anything: each question, objection or requested change in it is a point of its own.** A comment with five questions is five points. From here on a point is handled as a thread is — its own check against the code, its own block, its own decision — and what the steps below say of a thread holds for a point, except where they name general comments.
+
+A comment that asks for nothing has no points: a notice from Renovate or a coverage bot, an approval, a note on what was done, a review body that only announces its inline findings. Who wrote it does not decide this, the login of step 1 included — authors leave questions on their own PRs too.
+
+Nothing marks a point as resolved, so read the conversation whole, in order. A point is open unless:
+
+- **its comment is hidden** (`isMinimized`) — by a person, or by a bot that has posted a newer one. Pass it over, but keep it out of the ledger: nobody may have weighed it; or
+- **a later comment already settled that very point.** The reply this skill posts opens with the `url` of the comment it answers and names the points it settles; it has no points itself. Some bots rewrite one comment after every push, so a point that reply does not name is open, however old the comment. A reviewer who comes back after that reply does it in a new comment, with points of its own.
+
+Points settled by a later comment join the decision ledger.
+
 ## Step 2. Summarize, then start
 
-Print one line: how many unresolved comments there are and who left them (people / bots). Then go straight into the first one.
+Print one line: how many unresolved threads there are, how many open points in how many general comments, and who left them (people / bots). Add whose general comments were passed over and why — hidden, or asking for nothing — so a misread one gets noticed. Then go straight into the first one.
 
-> **Mandatory: show exactly ONE comment at a time.** Present a comment → wait for the user → apply the decision → only then show the next. Never put two or more comments in one message. Two exceptions: several comments about the same thing (one topic, one decision) may be grouped — that is rare — and a machine's comment step 3 decides on its own is never presented at all, only reported in the two lines that step defines.
+> **Mandatory: show exactly ONE thread or point at a time.** Present it → wait for the user → apply the decision → only then show the next. Never put two or more in one message. Two exceptions: several comments about the same thing (one topic, one decision) may be grouped — that is rare, and points are not about the same thing just because one general comment holds them — and a machine's comment step 3 decides on its own is never presented at all, only reported in the two lines that step defines.
 
 ## Step 3. Assess one comment
 
-For each comment (or group of related ones):
+For each thread or point (or group of related ones):
 
 1. Read the affected file to understand the context.
 2. Verify the claim factually:
    - "the tests will break" → run the tests
    - "the type is incompatible" → read the type definition
    - "the file does not export X" → read the file
-3. Scrutinize bot comments (Copilot, CodeRabbit, …) especially hard — they are often wrong from missing context. **A comment is a machine's when its author's `__typename` is `Bot`, or when its body opens with 🤖** — and a person's otherwise. Do not look for a `[bot]` suffix on the login: GraphQL returns bot logins without it, so `github-actions` and `copilot-pull-request-reviewer` arrive bare and only `__typename` tells them apart from people. The 🤖 half is the other direction: `ali-review-pr` marks every finding it publishes that way, and its comments arrive under the login of whoever the token belongs to, so the author alone reads them as a person's. **The verdict is over the whole thread, not its opening comment: the thread is a machine's only while its root is a machine's and no later comment comes from a person other than the login of step 1**, because the moment someone joins a bot's thread it is a discussion a person is reading. That login is excluded because the replies this skill leaves go out under it, so an earlier pass's own reply would otherwise turn every thread it touched into a person's. The verdict carries into step 4, where it decides whether the reply is shown before it goes out.
+3. Scrutinize bot comments (Copilot, CodeRabbit, …) especially hard — they are often wrong from missing context. **A comment is a machine's when its author's `__typename` is `Bot`, or when its body opens with 🤖** — and a person's otherwise. Do not look for a `[bot]` suffix on the login: GraphQL returns bot logins without it, so `github-actions` and `copilot-pull-request-reviewer` arrive bare and only `__typename` tells them apart from people. The 🤖 half is the other direction: `ali-review-pr` marks every finding it publishes that way, and its comments arrive under the login of whoever the token belongs to, so the author alone reads them as a person's. **The verdict is over the whole thread, not its opening comment: the thread is a machine's only while its root is a machine's and no later comment comes from a person other than the login of step 1**, because the moment someone joins a bot's thread it is a discussion a person is reading. That login is excluded because the replies this skill leaves go out under it, so an earlier pass's own reply would otherwise turn every thread it touched into a person's. A general comment is a machine's by the same two signs, until a later comment from such a person takes it up. The verdict carries into step 4, where it decides whether the reply is shown before it goes out.
 4. Check the last reply first: if the thread already agreed on an outcome and only the resolve click is missing, do not re-open the discussion. On a person's thread, say so and offer to just resolve it. On a machine's, that is the single right answer the rule below takes without asking. When a person's thread ends with a reply from the login of step 1 and the reviewer has not answered it, say so and offer three options: leave it open for the reviewer, resolve it, or act on it after all.
 
 ### Grounds for rejecting it
@@ -118,9 +153,9 @@ Accept freely in the other direction: a comment that **removes** code or a conce
 
 ```
 ### Comment N/M — [short topic]
-**File:** path:line | **Author:** username
+**File:** path:line, or the comment's link when a point names no code | **Author:** username
 
-> Quote of the comment (short, the gist)
+> Quote of the comment (short, the gist) — of a general comment, this point only
 
 **Context:** what the code does here (show the relevant snippet)
 
@@ -136,6 +171,8 @@ Accept freely in the other direction: a comment that **removes** code or a conce
 
 **Recommendation:** option N — why
 ```
+
+A question that asks for no change gets its answer, found in the code, in place of the four assessment lines; the options are then giving that answer and, where the question exposes a real problem, the change that fixes it.
 
 Wait for the user's decision. Do not move on until they answer.
 
@@ -153,7 +190,7 @@ Wait for the user's decision. Do not move on until they answer.
 
 ## Step 4. Apply and move on
 
-Once the decision is made — the user's, or the pass's own on a machine's thread:
+Once the decision is made — the user's, or the pass's own on a machine's thread — go through the items below. **A point takes item 1 and then item 5**: its reply waits until the last open point of its comment is decided, and then [the whole comment is answered at once](#answering-a-general-comment).
 
 1. **If the decision is to change the code** — make the change.
 2. **Decide whether a reply is needed at all.** If the last replies already state the outcome and only the resolve click is missing — the case step 3 checks for before presenting anything — post nothing: say in the chat which reply settled it and go straight to item 4. Repeating a decision the thread already holds is exactly the noise that check exists to avoid. **A rejection is the exception: it always gets a reply, naming the ground it fell under.** That reply is the ledger entry the next round reads; a point turned down in silence comes straight back.
@@ -187,6 +224,24 @@ Once the decision is made — the user's, or the pass's own on a machine's threa
    gh api graphql -f query='mutation { resolveReviewThread(input: {threadId: "{thread_id}"}) { thread { isResolved } } }'
    ```
 5. Move to the next comment **immediately** — no further pauses, no confirmations.
+
+### Answering a general comment
+
+**One reply per comment, however many points it had.** It opens with the comment's `url`, then takes the points in order: a few words of quote, then the outcome, and for a rejected point the ground it fell under. Post it even when every point was simply done — it is the only record the next pass has. A deferred point is left out, which is what keeps it open for that pass; with every point deferred, post nothing.
+
+Item 3 holds for this reply as written — shown first to a person, posted straight away to a machine, always from a file. Only the command differs:
+
+```sh
+gh pr comment {number} --body-file {file}
+```
+
+If the outcome of that post is unknown, look for the reply before resending:
+
+```sh
+gh pr view {number} --json comments --jq '.comments[] | select(.body | contains("{comment_url}")) | .body'
+```
+
+Nothing is resolved here: GitHub has no such state for a general comment, and the reply is what closes it.
 
 > **Note:** `PullRequestReviewComment` has no `pullRequestReviewThread` field. Thread IDs must come from the PR's `reviewThreads` (step 1).
 
@@ -225,7 +280,7 @@ Once the last thread is done, the edits this pass made are still only in the wor
 
 ## Step 6. Close the pass
 
-When every unresolved thread has been taken through, count the threads whose decision **changed the code** in this pass. That count, and nothing else, decides what comes next.
+When every unresolved thread and open point has been taken through, count the ones whose decision **changed the code** in this pass. That count, and nothing else, decides what comes next.
 
 - **None did** — every comment was rejected, deferred or already settled. No code exists that nobody has looked at, so the pass is closed.
 - **Some did** — those edits are the only code on this PR that has not been reviewed. Hand them to `ali-review-pr`, which ends with the ready-to-merge verdict.
@@ -234,8 +289,8 @@ Print it as the last block of the pass, with the line on its own and nothing aft
 
 ```
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-This pass: {N} threads — {C} changed the code, {U} left it as it was
-Decided without asking: {n} machine threads, or "none"
+This pass: {N} threads and points — {C} changed the code, {U} left it as it was
+Decided without asking: {n} from machines, or "none"
 Deferred, still open: {one line, or "none"}
 Waiting on the reviewer: {person threads answered and left open, or "none"}
 Pushed: {sha} → {branch}, or "nothing to commit"
@@ -257,7 +312,7 @@ Rules for the close:
 - **The `Pushed:` line is always there and always factual.** It names the commit that carries this pass's fixes, or says nothing was committed — and if step 5 could not push, it says that instead of a SHA. It is what tells the user the PR on GitHub now holds what was just decided.
 - **Never recommend a fresh review of the whole PR.** Code this pass did not touch was reviewed already, and reviewing it again is precisely what turns a review into a loop. Only the edits made here are new.
 - Whether the PR is ready to merge is not this skill's call, and neither is "one more round" — verifying the fixes answers both, and `ali-review-pr` prints that verdict.
-- The count is of threads, not of assessments: when step 3 settled several at once, each still counts on its own, so `C + U == N`. `N` includes the person threads left open for their reviewer, so it can exceed what the PR shows as resolved.
+- The count is of threads and points, not of assessments: when step 3 settled several at once, each still counts on its own, so `C + U == N`. `N` includes the person threads left open for their reviewer, so it can exceed what the PR shows as resolved.
 - A rejected comment never argues for more review, however alarming its claim was: it says something about the reviewer, not about the code.
 
 ## Language
