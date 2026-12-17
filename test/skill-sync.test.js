@@ -125,6 +125,18 @@ test('review-pr and process-pr-comments give the same literal-path rule', () => 
   );
 });
 
+test('review-pr and review-branch give the same rule against installing', () => {
+  const marker = '**A review leaves the checkout as it found it';
+
+  assert.equal(
+    block('review-pr', marker),
+    block('review-branch', marker),
+    'The paragraph on running the project\'s tools is duplicated on purpose and must stay ' +
+      'byte-identical — apply the same edit to both skills/review-pr/SKILL.md and ' +
+      'skills/review-branch/SKILL.md.'
+  );
+});
+
 test('triage and next-task look up the Work project the same way', () => {
   const lookup = (name) => block(name, 'gh api user --jq .login', 'gh project field-list');
 

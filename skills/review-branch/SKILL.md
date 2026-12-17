@@ -116,6 +116,8 @@ Two gates decide what survives:
 
 Not looked for at all: anything a linter or type checker catches, formatting, naming taste, and preferences with no consequence behind them.
 
+**A review leaves the checkout as it found it, installed dependencies included.** To check a claim by running something, call the tool's installed binary — `node_modules/.bin/vitest` — rather than a package manager that may install first: pnpm 12 does before `run` and `exec` whenever it finds `node_modules` out of date, and so does `uv run` with its environment. In a sandbox that cannot write to the global store, that install can strip `node_modules` of its links, and `git status` shows nothing. What the installed tools cannot answer goes on the `Not checked:` line.
+
 Anchor every finding to `file_path:line_number`, and label it `blocking` or `suggestion`.
 
 **When nothing blocking came up, recheck before believing it.** Walk the changed files once more asking only the blocking question, and write one line per file naming the degradation or `none`. A bare "nothing found" without that line is a guess, and the recheck is cheap next to telling the author the branch is ready. Whatever it surfaces is an ordinary finding and joins the walkthrough below — which is why it happens here and not after the walkthrough, where it could only reopen one that is already finished.
