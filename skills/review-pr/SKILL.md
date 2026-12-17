@@ -156,6 +156,8 @@ Two gates decide what survives:
 
 Not looked for at all: anything a linter or type checker catches, formatting, naming taste, and preferences with no consequence behind them.
 
+**A review leaves the checkout as it found it, installed dependencies included.** To check a claim by running something, call the tool's installed binary — `node_modules/.bin/vitest` — rather than a package manager that may install first: pnpm 12 does before `run` and `exec` whenever it finds `node_modules` out of date, and so does `uv run` with its environment. In a sandbox that cannot write to the global store, that install can strip `node_modules` of its links, and `git status` shows nothing. What the installed tools cannot answer goes on the `Not checked:` line.
+
 **Forbidden:**
 
 - proposing a fix, ready-made code, or a specific solution

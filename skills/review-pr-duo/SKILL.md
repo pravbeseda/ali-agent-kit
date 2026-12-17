@@ -133,7 +133,7 @@ request bodies — its rule for that file, temp dir and literal absolute path al
 holds here unchanged — then:
 
 ```sh
-codex exec -p ali-review - -s workspace-write -c sandbox_workspace_write.network_access=true < "{file}"
+codex exec -p ali-review - -s workspace-write -c sandbox_workspace_write.network_access=true -c 'shell_environment_policy.set.pnpm_config_verify_deps_before_run="false"' < "{file}"
 ```
 
 The prompt in that file: use the `$ali-review-pr` skill to review PR #{number},
@@ -155,6 +155,13 @@ Quote it as above.
 network, and `ali-review-pr` publishes with `gh api` — without the flag the run
 looks like a review that found nothing, and with it the process reaches the whole
 network, which is what the fork question above is for.
+
+**Nor is the pnpm one.** pnpm 12 installs before `run` and `exec` whenever it
+finds `node_modules` out of date, and this sandbox cannot write to the global
+store: pnpm falls back to a store of its own, relinks the user's `node_modules`
+onto it, and leaves it without links when the install fails. `ali-review-pr`
+already says to bypass pnpm; the flag covers a reviewer that follows the
+project's own `pnpm test` instead.
 
 **Claude.** The `Agent` tool on the tier the tier check settled — the top tier,
 the strongest model it offers and `fable` as of this writing, unless its limit is
