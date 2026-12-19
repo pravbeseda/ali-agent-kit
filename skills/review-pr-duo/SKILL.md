@@ -75,13 +75,15 @@ running, and the round quietly ends with one review. Four checks, in this order:
    which holds its reasoning effort and, when the user pinned one, its model:
 
    ```sh
-   cat "${CODEX_HOME:-$HOME/.codex}/ali-review.config.toml"
+   sed -n '/^[[:space:]]*\[/q; /^[[:space:]]*model[[:space:]]*=/p' "${CODEX_HOME:-$HOME/.codex}/ali-review.config.toml"
    ```
 
-   Codex runs a missing profile on the base config without a word, so this is the
-   only way to know. If the file is absent, drop `-p ali-review` from both
-   commands below and carry on.
-3. **The model.** A top-level `model` in that profile is the user's pin: drop
+   It prints the pinned model, nothing when there is no pin, and an error when the
+   file is absent. Never print the file itself: a profile may hold tokens, in the
+   `env` of an MCP server for one. Codex runs a missing profile on the base config
+   without a word, so this is the only way to know. If the file is absent, drop
+   `-p ali-review` from both commands below and carry on.
+3. **The model.** A `model` line from that check is the user's pin: drop
    `-m "{model}"` from both commands below, and the profile decides. Otherwise
    take the strongest model this account is offered — Codex lists its catalog
    strongest first, by `priority`:
