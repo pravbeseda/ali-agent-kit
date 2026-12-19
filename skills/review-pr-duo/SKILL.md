@@ -67,33 +67,48 @@ the review; its forced full round is exactly what this check spares the usual ca
 
 **Check Codex before either dispatch.** The order rule below leaves no room to find
 out later: a Codex process that cannot start exits once the Claude side is already
-running, and the round quietly ends with one review. Three checks, in this order:
+running, and the round quietly ends with one review. Four checks, in this order:
 
 1. **`codex` on the PATH.** If it is not, say so in one line and run the Claude
    side alone. One review is worth more than a stopped run.
 2. **The review profile.** The Codex reviewer runs on the `ali-review` profile,
-   not on the top-level `model` in `~/.codex/config.toml`: the Codex app and TUI
-   rewrite that key themselves, so it holds whatever they last picked rather than
-   a model the user chose for reviews.
+   which holds its reasoning effort and, when the user pinned one, its model:
 
    ```sh
-   test -f "${CODEX_HOME:-$HOME/.codex}/ali-review.config.toml"
+   cat "${CODEX_HOME:-$HOME/.codex}/ali-review.config.toml"
    ```
 
-   Codex runs a missing profile on the base config without a word, so this test
-   is the only way to know. If the file is absent, say in one line that Codex
-   reviews on the top-level model, drop `-p ali-review` from both commands below,
-   and carry on.
-3. **A preflight** on the same profile:
+   Codex runs a missing profile on the base config without a word, so this is the
+   only way to know. If the file is absent, drop `-p ali-review` from both
+   commands below and carry on.
+3. **The model.** A top-level `model` in that profile is the user's pin: drop
+   `-m "{model}"` from both commands below, and the profile decides. Otherwise
+   take the strongest model this account is offered — Codex lists its catalog
+   strongest first, by `priority`:
 
    ```sh
-   echo "Reply with the single word OK." | codex exec -p ali-review -s read-only -
+   codex debug models | node -e 'const { models } = JSON.parse(require("fs").readFileSync(0)); console.log(models.filter((m) => m.visibility === "list").sort((a, b) => a.priority - b.priority)[0].slug)' 2>/dev/null
+   ```
+
+   That slug is `{model}` below. Errors are silenced because Node prints the whole
+   catalog, close to a megabyte, along with a parse error. `debug models` is a
+   debugging command and its format may change: if this prints no slug, run it
+   once more, and if there is still none, say in one line that Codex reviews on
+   the top-level `model` of `config.toml`, and drop `-m "{model}"`. That key is the
+   fallback and never the first choice, because the Codex app and TUI rewrite it
+   to whatever they last picked.
+4. **A preflight** on the same profile and model:
+
+   ```sh
+   echo "Reply with the single word OK." | codex exec -p ali-review -m "{model}" -s read-only -
    ```
 
    A non-zero exit — a model the CLI refuses, an expired login — is the failure
    the review itself would have hit: print the error it ended with in one line —
-   `ERROR:` from the API, `Error:` from the CLI itself — and run the Claude side
-   alone. On success keep the `model:` and `reasoning effort:` lines of its
+   `ERROR:` from the API, `Error:` from the CLI itself. If the model came from the
+   catalog, run the preflight once more without `-m "{model}"`, and when that
+   passes, dispatch without it too, saying so. Any other failure: run the Claude
+   side alone. On success keep the `model:` and `reasoning effort:` lines of its
    header; they are what Codex actually resolved, and the reviewers line below
    and step 3 name them.
 
@@ -133,7 +148,7 @@ request bodies — its rule for that file, temp dir and literal absolute path al
 holds here unchanged — then:
 
 ```sh
-codex exec -p ali-review - -s workspace-write -c sandbox_workspace_write.network_access=true -c 'shell_environment_policy.set.pnpm_config_verify_deps_before_run="false"' < "{file}"
+codex exec -p ali-review -m "{model}" - -s workspace-write -c sandbox_workspace_write.network_access=true -c 'shell_environment_policy.set.pnpm_config_verify_deps_before_run="false"' < "{file}"
 ```
 
 The prompt in that file: use the `$ali-review-pr` skill to review PR #{number},
@@ -188,8 +203,9 @@ a settled point; the review that never happened costs the second opinion itself.
 Then say in one line which two reviewers are running and in which round, so the
 wait is not silent.
 For Claude, that line names its tier, and why when it is the next one. For
-Codex, it carries the model and reasoning effort from the preflight and where
-they came from — the `ali-review` profile or the top-level default.
+Codex, it carries the model and reasoning effort from the preflight and where the
+model came from — picked from the catalog, pinned in the `ali-review` profile, or
+the top-level default.
 
 ## Step 3. Wait for both
 
@@ -247,7 +263,7 @@ The comment pass ends with its close block, and that block decides what happens 
   as it was before the fixes. The run stops on the comment pass's own report.
 
 **A new round asks nothing the first round already asked.** The fork question,
-the checkout answer, the tier check and the three Codex checks all carry over
+the checkout answer, the tier check and the four Codex checks all carry over
 from round one; only the PR head moves, and the reviewers read that themselves.
 The user's scope carries over unchanged. **The round line always says to choose
 the round from the PR's 🤖 threads, even when round one ran a full pass.** That
