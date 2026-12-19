@@ -86,11 +86,12 @@ running, and the round quietly ends with one review. Four checks, in this order:
    `-p ali-review` from both commands below and carry on.
 3. **The model.** A `model` line from that check is the user's pin: drop
    `-m "{model}"` from both commands below, and the profile decides. Otherwise
-   take the strongest model this account is offered — Codex lists its catalog
-   strongest first, by `priority`:
+   take the newest Sol this account is offered — the first one in the catalog by
+   `priority`. Sol and not the stronger Astra, whose tokens cost four times as
+   much: reviews run often, and on the limits of a subscription.
 
    ```sh
-   codex debug models | node -e 'const { models } = JSON.parse(require("fs").readFileSync(0)); console.log(models.filter((m) => m.visibility === "list").sort((a, b) => a.priority - b.priority)[0].slug)' 2>/dev/null
+   codex debug models | node -e 'const { models } = JSON.parse(require("fs").readFileSync(0)); console.log(models.filter((m) => m.visibility === "list" && m.slug.endsWith("-sol")).sort((a, b) => a.priority - b.priority)[0].slug)' 2>/dev/null
    ```
 
    That slug is `{model}` below. Errors are silenced because Node prints the whole

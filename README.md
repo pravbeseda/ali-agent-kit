@@ -31,15 +31,15 @@ Every skill is published with an `ali-` prefix: `skills/review-branch.md` in thi
 
 ### Codex model for `ali-review-pr-duo`
 
-The Codex reviewer picks the strongest model your account is offered, from the catalog `codex debug models` prints, so a new release is used without touching any setting. The line that announces the reviewers names the model. Set the reasoning effort in the `ali-review` profile, `~/.codex/ali-review.config.toml` (`$CODEX_HOME` if set):
+The Codex reviewer picks the newest Sol model your account is offered, from the catalog `codex debug models` prints, so a new release is used without touching any setting. Sol rather than the stronger Astra, whose tokens cost four times as much. The line that announces the reviewers names the model. Set the reasoning effort in the `ali-review` profile, `~/.codex/ali-review.config.toml` (`$CODEX_HOME` if set):
 
 ```toml
 model_reasoning_effort = "medium"
 ```
 
-Add a `model` line to the same file to pin one — a cheaper model, or one that should not change on its own. Without the file the effort comes from `config.toml`.
+Add a `model` line to the same file to pin one — a stronger or a cheaper model, or one that should not change on its own. Without the file the effort comes from `config.toml`.
 
-A minimal Codex run checks the model before anything is dispatched. When the catalog cannot be read or the picked model is refused, the review falls back to the top-level `model` in `config.toml` and says so; a refused pin, or a refused fallback, leaves the Claude review running alone.
+A minimal Codex run checks the model before anything is dispatched. When the catalog cannot be read, lists no Sol, or the picked model is refused, the review falls back to the top-level `model` in `config.toml` and says so; a refused pin, or a refused fallback, leaves the Claude review running alone.
 
 ### Task queue setup
 
